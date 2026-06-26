@@ -7,10 +7,11 @@ from magiccube.cube_base import Color, Coordinates, CubeException, PieceType
 class CubePiece:
     """Piece of the Cube (aka Cubelet)"""
 
-    __slots__ = ('_colors',)
+    __slots__ = ('_colors', '_labels')
 
     def __init__(self, cube_size: Optional[int] = None, position: Optional[Coordinates] = None,
-                 colors: Optional[List[Optional[Color]]] = None):
+                 colors: Optional[List[Optional[Color]]] = None,
+                 labels: Optional[List[Optional[str]]] = None):
         if cube_size is not None and position is not None:
             self._colors = self._build_piece_colors(cube_size, position)
         elif colors is not None and len(colors) == 3:
@@ -18,6 +19,11 @@ class CubePiece:
         else:
             raise CubeException(
                 "Can't create CubePiece. Either position or color must be specified.")
+
+        if labels is not None and len(labels) == 3:
+            self._labels = np.array(labels, dtype=object)
+        else:
+            self._labels = np.array([None, None, None], dtype=object)
 
     def _build_piece_colors(self, cube_size: int, position: Coordinates) -> np.ndarray:
         """Creates the default piece colors"""
@@ -74,18 +80,29 @@ class CubePiece:
         """Set the piece colors"""
         self._colors[axis] = color
 
+    def get_piece_label(self, axis: int) -> Optional[str]:
+        """Return the label of a given axis, or None if not set"""
+        return self._labels[axis]
+
+    def set_piece_label(self, axis: int, label: Optional[str]):
+        """Set the label for a given axis"""
+        self._labels[axis] = label
+
     def rotate_piece(self, axis: int) -> None:
         """Rotate the piece colors according to a given movement"""
 
         if axis == 0:  # LR
             indexes = [0, 2, 1]
             self._colors = self._colors[indexes]
+            self._labels = self._labels[indexes]
         elif axis == 1:  # DU
             indexes = [2, 1, 0]
             self._colors = self._colors[indexes]
+            self._labels = self._labels[indexes]
         elif axis == 2:  # BF
             indexes = [1, 0, 2]
             self._colors = self._colors[indexes]
+            self._labels = self._labels[indexes]
         else:
             raise CubeException("bad rotation type")
 

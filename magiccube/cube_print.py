@@ -89,3 +89,54 @@ class CubePrintStr:
         # BOTTOM
         result += self._print_top_down_face(cube, Face.D)
         return result
+
+    def print_cube_labels(self, label_width: int = None):
+        """Print the cube label layout (same layout as print_cube but shows labels).
+
+        Parameters
+        ----------
+        label_width: int, optional
+            Fixed cell width for each label. Defaults to the longest label found on the cube.
+        """
+        cube = self._cube
+        all_faces = [Face.U, Face.L, Face.F, Face.R, Face.B, Face.D]
+
+        if label_width is None:
+            max_len = 1
+            for face in all_faces:
+                for label in cube.get_face_flat_labels(face):
+                    if label is not None:
+                        max_len = max(max_len, len(str(label)))
+            label_width = max_len
+
+        cell_width = label_width + 2  # one space padding on each side
+
+        def fmt(label):
+            s = str(label) if label is not None else ""
+            return " " + s.center(label_width) + " "
+
+        def print_face_top_down(face):
+            r = ""
+            for idx, label in enumerate(cube.get_face_flat_labels(face)):
+                if idx % cube.size == 0:
+                    r += " " * (cell_width * cube.size)
+                r += fmt(label)
+                if idx % cube.size == cube.size - 1:
+                    r += " " * (2 * cell_width * cube.size)
+                    r += "\n"
+            return r
+
+        result = print_face_top_down(Face.U)
+
+        print_order_mid = zip(
+            cube.get_face_labels(Face.L), cube.get_face_labels(Face.F),
+            cube.get_face_labels(Face.R), cube.get_face_labels(Face.B),
+        )
+        for line in print_order_mid:
+            for line_index, face_line in enumerate(line):
+                for label in face_line:
+                    result += fmt(label)
+            result += "\n"
+
+        result += print_face_top_down(Face.D)
+        return result

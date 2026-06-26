@@ -14,7 +14,8 @@ class Cube:
     __slots__ = ("size", "_store_history", "_cube_face_indexes", "_cube_piece_indexes",
                  "_cube_piece_indexes_inv", "_cube", "_history")
 
-    def __init__(self, size: int = 3, state: Optional[str] = None, hist: Optional[bool] = True):
+    def __init__(self, size: int = 3, state: Optional[str] = None, hist: Optional[bool] = True,
+                 labels: Optional[List[Optional[str]]] = None):
 
         if size <= 1:
             raise CubeException("Cube size must be >= 2")
@@ -54,6 +55,8 @@ class Cube:
         self.reset()
         if state is not None:
             self.set(state)
+        if labels is not None:
+            self.set_labels(labels)
 
     def _is_outer_position(self, _x: int, _y: int, _z: int) -> bool:
         """Test if the coordinates indicate and outer cube position"""
@@ -73,6 +76,25 @@ class Cube:
         self._cube = np.array(initial_cube, dtype=np.object_)
         self._history = []
 
+    def _iter_stickers(self):
+        """Yield (piece, axis) for each sticker in U, L, F, R, B, D order"""
+        n = self.size
+        for i in range(6 * n * n):
+            face = i // (n * n)
+            remain = i % (n * n)
+            if face == 0:  # U
+                yield self.get_piece((remain % n, n - 1, remain // n)), 1
+            elif face == 1:  # L
+                yield self.get_piece((0, n - (remain // n) - 1, remain % n)), 0
+            elif face == 2:  # F
+                yield self.get_piece((remain % n, n - (remain // n) - 1, n - 1)), 2
+            elif face == 3:  # R
+                yield self.get_piece((n - 1, n - (remain // n) - 1, n - (remain % n) - 1)), 0
+            elif face == 4:  # B
+                yield self.get_piece((n - (remain % n) - 1, n - (remain // n) - 1, 0)), 2
+            elif face == 5:  # D
+                yield self.get_piece((remain % n, 0, n - (remain // n) - 1)), 1
+
     def set(self, image: str):
         """Sets the cube state.
 
@@ -85,49 +107,34 @@ class Cube:
         Example:
         YYYYYYYYY RRRRRRRRR GGGGGGGGG OOOOOOOOO BBBBBBBBB WWWWWWWWW
         """
-        image = image.replace(" ", "")
-        image = image.replace("\n", "")
+        image = image.replace(" ", "").replace("\n", "")
 
-        if len(image) != 6*self.size*self.size:
+        if len(image) != 6 * self.size * self.size:
             raise CubeException(
-                "Cube state has an invalid size. Should be: " + str(6*self.size*self.size))
-
-        img = [Color.create(x) for x in image]
+                "Cube state has an invalid size. Should be: " + str(6 * self.size * self.size))
 
         self.reset()
-        for i, color in enumerate(img):
-            face = i // (self.size**2)
-            remain = i % (self.size**2)
-            if face == 0:  # U
-                _x = remain % self.size
-                _y = self.size-1
-                _z = remain//self.size
-                self.get_piece((_x, _y, _z)).set_piece_color(1, color)
-            elif face == 5:  # D
-                _x = remain % self.size
-                _y = 0
-                _z = self.size-(remain//self.size)-1
-                self.get_piece((_x, _y, _z)).set_piece_color(1, color)
-            elif face == 1:  # L
-                _x = 0
-                _y = self.size-(remain//self.size)-1
-                _z = remain % self.size
-                self.get_piece((_x, _y, _z)).set_piece_color(0, color)
-            elif face == 3:  # R
-                _x = self.size-1
-                _y = self.size-(remain//self.size)-1
-                _z = self.size-(remain % self.size)-1
-                self.get_piece((_x, _y, _z)).set_piece_color(0, color)
-            elif face == 4:  # B
-                _x = self.size-(remain % self.size)-1
-                _y = self.size-(remain//self.size)-1
-                _z = 0
-                self.get_piece((_x, _y, _z)).set_piece_color(2, color)
-            elif face == 2:  # F
-                _x = remain % self.size
-                _y = self.size-(remain//self.size)-1
-                _z = self.size-1
-                self.get_piece((_x, _y, _z)).set_piece_color(2, color)
+        for (piece, axis), color in zip(self._iter_stickers(), [Color.create(x) for x in image]):
+            piece.set_piece_color(axis, color)
+
+    def set_labels(self, labels: List[Optional[str]]):
+        """Set labels for each sticker.
+
+        Parameters
+        ----------
+        labels: list of str (or None)
+        One label per sticker in the following face order: UP, LEFT, FRONT, RIGHT, BACK, DOWN.
+        Must have exactly 6 * size * size entries. Use None to leave a sticker unlabeled.
+
+        Example for 3x3 (54 entries):
+        labels = ["U0","U1",...,"U8", "L0","L1",...,"L8", ...]
+        """
+        if len(labels) != 6 * self.size * self.size:
+            raise CubeException(
+                "Labels list has an invalid size. Should be: " + str(6 * self.size * self.size))
+
+        for (piece, axis), label in zip(self._iter_stickers(), labels):
+            piece.set_piece_label(axis, label)
 
     def get(self, face_order: Optional[List[Face]] = None):
         """
@@ -198,6 +205,18 @@ class Cube:
         """Get face colors in a flat array"""
         res = self.get_face(face)
         return list(np.array(res).flatten())
+
+    def get_face_labels(self, face: Face) -> List[List[Optional[str]]]:
+        """Get face labels in a multi-dim array (same layout as get_face)"""
+        face_indexes = self._cube_face_indexes[face.value]
+        return [
+            [self._cube[index].get_piece_label(face.get_axis()) for index in line]
+            for line in face_indexes
+        ]
+
+    def get_face_flat_labels(self, face: Face) -> List[Optional[str]]:
+        """Get face labels in a flat array"""
+        return list(np.array(self.get_face_labels(face), dtype=object).flatten())
 
     def get_all_faces(self) -> Dict[Face, List[List[Color]]]:
         """Get the CubePiece of all cube faces"""
